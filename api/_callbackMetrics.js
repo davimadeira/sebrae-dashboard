@@ -4,6 +4,9 @@ const cell = (row, index) => String(row[index] ?? '').trim();
 const invalid = message => Object.assign(new Error(message), { statusCode: 409 });
 
 const eligibleFinalizations = ['erro sistemico', 'queda de ligacao', 'ligacao muda', 'falta de interacao'];
+// Regra temporária: false conta todas as saídas válidas por SIP + DNIS.
+// Troque para true para voltar a limitar os resultados às origens elegíveis vinculadas.
+const RESTRICT_RESULTS_TO_ELIGIBLE = false;
 
 function isEligibleFinalization(value) {
   const finalization = normalize(value);
@@ -97,6 +100,22 @@ function hasConversation(value) {
   return Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3]) > 0;
 }
 
+function callbackResults(values) {
+  const c = columns(values, ['Tipo de mídia', 'Direção', 'ANI', 'DNIS', 'Total de conversas']);
+  const pairs = new Map();
+  for (const row of values.slice(1)) {
+    if (normalize(cell(row, c['Tipo de mídia'])) !== 'voz') continue;
+    const direction = normalize(cell(row, c['Direção']));
+    if (!['saida', 'entrada/saida'].includes(direction)) continue;
+    const sip = normalize(cell(row, c.ANI)), dnis = normalize(cell(row, c.DNIS)), customer = customerKey(dnis);
+    if (!sip.startsWith('sip:') || !dnis.startsWith('tel:') || !customer) continue;
+    const pair = `${sip}\u0000${customer}`;
+    pairs.set(pair, Boolean(pairs.get(pair)) || hasConversation(cell(row, c['Total de conversas'])));
+  }
+  const success = [...pairs.values()].filter(Boolean).length;
+  return { performed: pairs.size, success, failed: pairs.size - success };
+}
+
 function focoTelephoneByDate(values) {
   const headerIndex = values.findIndex(row => row.some(value => headerKey(value) === 'canaldeatendimento'));
   if (headerIndex < 0) return null;
@@ -134,15 +153,18 @@ export function callbackMetrics(interactionsValues = [], callbacksValues = [], f
   }
   const linked = linkedResults || new Map();
   const performedIds = [...eligible].filter(id => linked.has(id));
-  const performed = performedIds.length;
-  const success = performedIds.filter(id => linked.get(id)).length;
-  const failed = performed - success;
+  const linkedCounts = {
+    performed: performedIds.length,
+    success: performedIds.filter(id => linked.get(id)).length,
+  };
+  linkedCounts.failed = linkedCounts.performed - linkedCounts.success;
+  const { performed, success, failed } = RESTRICT_RESULTS_TO_ELIGIBLE ? linkedCounts : callbackResults(interactionsValues);
   const rate = (value, total) => total ? value / total : null;
   const unique = inbound.size;
   const finished = Math.max(unique - eligible.size, 0);
   const potential = finished + success;
   const registered = registeredOverride === undefined ? (focoByDate ? [...focoByDate.values()].reduce((sum, count) => sum + count, 0) : null) : registeredOverride;
-  return { received: receivedOverride === undefined ? null : receivedOverride, answered: null, unique, finished, eligible: eligible.size, performed, success, failed, pending: eligible.size - performed, performedRate: rate(performed, eligible.size), successRate: rate(success, performed), failedRate: rate(failed, performed), potential, registered, registeredRate: registered === null ? null : rate(registered, potential), mixed: mixed.size };
+  return { received: receivedOverride === undefined ? null : receivedOverride, answered: null, unique, finished, eligible: eligible.size, performed, success, failed, pending: Math.max(eligible.size - performed, 0), performedRate: rate(performed, eligible.size), successRate: rate(success, performed), failedRate: rate(failed, performed), potential, registered, registeredRate: registered === null ? null : rate(registered, potential), mixed: mixed.size };
 }
 
 function dayKey(value) {
@@ -159,7 +181,7 @@ function summarizeMetrics(rows, received, registered) {
   const keys = ['unique', 'finished', 'eligible', 'performed', 'success', 'failed', 'potential', 'mixed'];
   const total = Object.fromEntries(keys.map(key => [key, rows.reduce((sum, row) => sum + row[key], 0)]));
   const rate = (value, denominator) => denominator ? value / denominator : null;
-  total.pending = total.eligible - total.performed;
+  total.pending = Math.max(total.eligible - total.performed, 0);
   return { ...total, received, answered: null, registered,
     performedRate: rate(total.performed, total.eligible), successRate: rate(total.success, total.performed),
     failedRate: rate(total.failed, total.performed), registeredRate: registered === null ? null : rate(registered, total.potential) };
@@ -167,7 +189,8 @@ function summarizeMetrics(rows, received, registered) {
 
 export function callbackReport(interactions, callbacks = [], foco = [], receivedByDate = new Map()) {
   const i = columns(interactions, ['Data', 'ID de conversa']);
-  const buckets = new Map(), seen = new Map(), focoByDate = focoTelephoneByDate(foco), linkedResults = linkedEligibleResults(interactions);
+  const buckets = new Map(), seen = new Map(), focoByDate = focoTelephoneByDate(foco);
+  const linkedResults = RESTRICT_RESULTS_TO_ELIGIBLE ? linkedEligibleResults(interactions) : new Map();
   for (const row of interactions.slice(1)) {
     const id = normalize(cell(row, i['ID de conversa'])); if (!id) continue;
     const date = dayKey(cell(row, i.Data));

@@ -6,7 +6,7 @@ const headers = ['Direção', 'Total de conversas', 'ID de conversa', 'Usuários
 const callbackHeaders = ['ID da chamada original', 'Status do callback', 'Quantidade de tentativas', 'Tentativas com conversa', 'IDs dos retornos'];
 const noCallbacks = [callbackHeaders];
 
-test('usa a tabulação para elegíveis e limita os resultados aos IDs vinculados', () => {
+test('usa a tabulação para elegíveis e conta todas as saídas SIP + DNIS', () => {
   const metrics = callbackMetrics([headers,
     ['Entrada', '00:00:00', 'e1', '', 'voz', 'Queda de ligação', 'tel:+55', 'tel:100'],
     ['Entrada', '00:00:00', 'e2', '', 'voz', 'ERRO SISTÊMICO', 'tel:+55', 'tel:101'],
@@ -21,15 +21,15 @@ test('usa a tabulação para elegíveis e limita os resultados aos IDs vinculado
     ['n1', 'Sucesso', '1', '1', 's3'],
   ], [], undefined, undefined, new Map([['e1', true], ['e2', false], ['n1', true]]));
   assert.equal(metrics.eligible, 2);
-  assert.equal(metrics.performed, 2);
+  assert.equal(metrics.performed, 3);
   assert.equal(metrics.success, 1);
-  assert.equal(metrics.failed, 1);
+  assert.equal(metrics.failed, 2);
   assert.equal(metrics.pending, 0);
   assert.equal(metrics.unique, 3);
   assert.equal(metrics.finished, 1); // atendidas únicas menos elegíveis
   assert.equal(metrics.potential, 2); // finalizadas mais callbacks com sucesso
   assert.equal(metrics.received, null); // recebidas vêm dos arquivos diários do Drive
-  assert.equal(metrics.successRate, 1 / 2);
+  assert.equal(metrics.successRate, 1 / 3);
 });
 
 test('potencial soma finalizadas e callbacks com sucesso', () => {
@@ -70,7 +70,7 @@ test('reconhece tabulação elegível dentro de finalizações compostas e sem a
   assert.equal(metrics.finished, 0);
 });
 
-test('conta somente retornos ligados a origens elegíveis', () => {
+test('conta todas as combinações válidas de SIP + DNIS', () => {
   const metrics = callbackMetrics([headers,
     ['Entrada', '', 'a', 'Ana', 'voz', 'Erro sistêmico', 'tel:100', 'tel:900'],
     ['Entrada', '', 'b', 'Bia', 'voz', 'Ligação muda', 'tel:200', 'tel:900'],
@@ -84,8 +84,8 @@ test('conta somente retornos ligados a origens elegíveis', () => {
     ['b', 'Insucesso', '2', '0', 'rb'],
     ['n', 'Sucesso', '1', '1', 'rn'],
   ], [], undefined, undefined, new Map([['a', true], ['b', false], ['n', true]]));
-  assert.equal(metrics.performed, 2);
-  assert.equal(metrics.success, 1);
+  assert.equal(metrics.performed, 3);
+  assert.equal(metrics.success, 2);
   assert.equal(metrics.failed, 1);
 });
 
@@ -108,7 +108,7 @@ test('classifica sucesso pelo Total de conversas e não pelo status da aba Callb
   assert.equal(metrics.pending, 0);
 });
 
-test('callback realizado conta uma vez por ID elegível', () => {
+test('callback realizado conta uma vez por combinação de SIP + DNIS', () => {
   const metrics = callbackMetrics([headers,
     ['Entrada', '', 'e1', 'Ana', 'voz', 'Erro sistêmico', 'tel:100', 'tel:900'],
     ['Saída', '', 'r1', 'Ana', 'voz', '', 'sip:ana', 'tel:+55 11 99999-0000'],
@@ -119,20 +119,20 @@ test('callback realizado conta uma vez por ID elegível', () => {
   ], [callbackHeaders,
     ['e1', 'Sucesso', '5', '1', 'r1 | r2 | r3 | r4 | r5'],
   ], [], undefined, undefined, new Map([['e1', true]]));
-  assert.equal(metrics.performed, 1);
+  assert.equal(metrics.performed, 3);
   assert.equal(metrics.success, 1);
-  assert.equal(metrics.failed, 0);
+  assert.equal(metrics.failed, 2);
 });
 
-test('não considera saída sem origem elegível vinculada', () => {
+test('considera saída válida mesmo sem origem elegível vinculada', () => {
   const metrics = callbackMetrics([headers,
     ['Saída', '1', 'a', 'Ana', 'voz', '', 'sip:ana', 'tel:55110000'],
     ['Saída', '1', 'b', 'Ana', 'voz', '', 'tel:ana', 'tel:55110001'],
     ['Saída', '1', 'c', 'Ana', 'voz', '', 'sip:ana', '55110002'],
     ['Entrada', '1', 'd', 'Ana', 'voz', '', 'sip:ana', 'tel:55110003'],
   ], noCallbacks);
-  assert.equal(metrics.performed, 0);
-  assert.equal(metrics.success, 0);
+  assert.equal(metrics.performed, 1);
+  assert.equal(metrics.success, 1);
 });
 
 test('base vazia mantém contagens zeradas e taxas indefinidas', () => {

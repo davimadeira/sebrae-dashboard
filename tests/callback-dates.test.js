@@ -29,6 +29,7 @@ test('agrupa pelo dia da origem, mantém datas inválidas visíveis e reconcilia
   assert.deepEqual(report.rows.map(row => row.date), ['2026-09-01', '2026-09-02', '2026-10-08', 'Sem data']);
   assert.equal(report.rows[0].success, 0);
   assert.equal(report.rows[1].success, 0);
+  assert.equal(report.rows[2].success, 1);
   assert.deepEqual(report.rows.map(row => row.received), [10, 20, 30, 0]);
   assert.deepEqual(report.rows.map(row => row.finished), [1, 0, 0, 1]);
   assert.deepEqual(report.rows.map(row => row.registered), [1, 0, 3, 0]);
@@ -59,7 +60,7 @@ test('não conta o mesmo ID em dois dias diferentes', () => {
   assert.throws(() => callbackReport([...interactions, ['a', 'voz', 'Entrada', 'Ana', '00:01:00', '02/09/26', '02/09/26', '', '', 'tel:+55', 'tel:100']], callbacks), /datas diferentes/);
 });
 
-test('considera somente origem tabulada como elegível e realizada', () => {
+test('mantém elegíveis pela tabulação e conta todos os callbacks realizados', () => {
   const values = [interactions[0],
     ['e1', 'voz', 'Entrada', 'Ana', '', '01/09/2026 10:00', '01/09/2026 10:05', '', 'Microtema comum', 'tel:900', 'tel:100'],
     ['e2', 'voz', 'Entrada', 'Bia', '', '02/09/2026 10:00', '02/09/2026 10:05', '', 'Ligação muda', 'tel:900', 'tel:200'],
@@ -72,17 +73,18 @@ test('considera somente origem tabulada como elegível e realizada', () => {
     ['e2', 'Insucesso', '02/09/2026', '', '2', '0', 'r2'],
   ];
   const report = callbackReport(values, results);
-  assert.deepEqual(report.rows.map(row => row.performed), [0, 1]);
+  assert.deepEqual(report.rows.map(row => row.performed), [1, 1]);
   assert.deepEqual(report.rows.map(row => row.eligible), [0, 1]);
-  assert.equal(report.metrics.performed, 1);
+  assert.equal(report.metrics.performed, 2);
   assert.equal(report.metrics.eligible, 1);
-  assert.equal(report.metrics.success, 0);
+  assert.equal(report.metrics.success, 1);
   assert.equal(report.metrics.failed, 1);
-  assert.ok(report.metrics.performed <= report.metrics.eligible);
+  assert.equal(report.metrics.pending, 0);
+  assert.equal(report.metrics.performedRate, 2);
   assert.deepEqual(summarizeCallbackRows(report.rows), report.metrics);
 });
 
-test('não realiza elegíveis fora de 30 minutos ou sem operador em comum', () => {
+test('conta saídas mesmo fora de 30 minutos ou sem operador em comum', () => {
   const values = [interactions[0],
     ['late', 'voz', 'Entrada', 'Ana', '', '03/09/2026 10:00', '03/09/2026 10:05', '', 'Erro sistêmico', 'tel:901', 'tel:100'],
     ['other', 'voz', 'Entrada', 'Ana', '', '03/09/2026 11:00', '03/09/2026 11:05', '', 'Ligação muda', 'tel:902', 'tel:100'],
@@ -90,9 +92,10 @@ test('não realiza elegíveis fora de 30 minutos ou sem operador em comum', () =
     ['r2', 'voz', 'Saída', 'Bia', '1', '03/09/2026 11:20', '03/09/2026 11:21', '', '', 'sip:bia', 'tel:902'],
   ];
   const report = callbackReport(values, [callbacks[0]]);
-  assert.equal(report.metrics.performed, 0);
+  assert.equal(report.metrics.performed, 2);
+  assert.equal(report.metrics.success, 2);
   assert.equal(report.metrics.eligible, 2);
-  assert.equal(report.metrics.pending, 2);
+  assert.equal(report.metrics.pending, 0);
 });
 
 test('várias tentativas do mesmo elegível contam um realizado e preservam o sucesso', () => {
