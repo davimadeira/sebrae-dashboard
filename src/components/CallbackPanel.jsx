@@ -7,15 +7,15 @@ const number = value => typeof value === 'number' ? value.toLocaleString('pt-BR'
 const percent = value => typeof value === 'number' ? (value * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%' : '—';
 const emptyFilters = () => ({ start: '', end: '' });
 const columns = [
-  ['Recebidas', 'received', 'Ofertas da fila de SAC e Ouvidoria', 'volume'],
+  ['Recebidas', 'received', 'Total de chamadas recebidas pelo SAC', 'volume'],
   ['Atendidas únicas', 'unique', 'Atendidas Únicas = ID do atendimento', 'volume'],
   ['Finalizadas', 'finished', 'Finalizadas = Atendidas Únicas - Elegíveis para callback', 'volume'],
   ['Elegíveis para callback', 'eligible', 'Direção Entrada e finalização com: Erro sistêmico, Ligação muda, Falta de interação ou Queda de ligação', 'return'],
-  ['Callback realizado', 'performed', 'Combinações únicas de SIP na coluna ANI e telefone na coluna DNIS, no dia da saída', 'return'],
+  ['Callback realizado', 'performed', 'Tudo o que foi discado pelo operador no Genesys', 'return'],
   ['% realizado', 'performedRate', 'Realizados ÷ elegíveis', 'return'],
   ['Callback com sucesso', 'success', 'Callbacks realizados com Total de conversas maior que zero', 'return'],
   ['% com sucesso', 'successRate', 'Sucesso ÷ realizados', 'return'],
-  ['Callback sem sucesso', 'failed', 'Callbacks realizados com Total de conversas zero ou vazio', 'return'],
+  ['Callback sem sucesso', 'failed', 'Callback realizado, mas sem tempo de conversação', 'return'],
   ['% sem sucesso', 'failedRate', 'Sem sucesso ÷ realizados', 'return'],
   ['Callback não realizado', 'pending', 'Elegíveis menos callbacks realizados', 'return'],
   ['Potencial de registros', 'potential', 'Potencial de Registro = Finalizadas + Callback com sucesso', 'focus'],
@@ -23,18 +23,18 @@ const columns = [
   ['% registro no Foco', 'registeredRate', 'Registros no Foco ÷ potencial de registros', 'focus'],
 ];
 const valueOf = (row, key) => key.endsWith('Rate') ? percent(row[key]) : number(row[key]);
-const infoColumns = new Set(['unique', 'finished', 'eligible', 'potential']);
+const infoColumns = new Set(['received', 'unique', 'finished', 'eligible', 'performed', 'failed', 'potential']);
 const ColumnLabel = ({ label, metricKey, note }) => <span className="callback-column-label"><span>{label}</span>{infoColumns.has(metricKey) && <span className="callback-info" tabIndex={0} aria-label={note}><Info size={12}/><span role="tooltip">{note}</span></span>}</span>;
 const formulas = [
-  ['Recebidas', 'Ofertas da fila de SAC e Ouvidoria.'],
+  ['Recebidas', 'Total de chamadas recebidas pelo SAC.'],
   ['Atendidas únicas', 'IDs únicos de voz com direção Entrada.'],
   ['Finalizadas', 'Atendidas únicas − Elegíveis.'],
   ['Elegíveis para callback', 'IDs de Entrada com Erro sistêmico, Ligação muda, Falta de interação ou Queda de ligação.'],
-  ['Callback realizado', 'Combinações únicas de SIP + DNIS no dia.'],
+  ['Callback realizado', 'Tudo o que foi discado pelo operador no Genesys.'],
   ['% realizado', 'Callback realizado ÷ Elegíveis.'],
   ['Callback com sucesso', 'Realizados com Total de conversas maior que zero.'],
   ['% com sucesso', 'Callback com sucesso ÷ Callback realizado.'],
-  ['Callback sem sucesso', 'Realizados com Total de conversas zero ou vazio.'],
+  ['Callback sem sucesso', 'Callback realizado, mas sem tempo de conversação.'],
   ['% sem sucesso', 'Callback sem sucesso ÷ Callback realizado.'],
   ['Callback não realizado', 'Elegíveis − Callback realizado, com mínimo zero.'],
   ['Potencial de registros', 'Finalizadas + Callback com sucesso.'],
