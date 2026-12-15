@@ -61,7 +61,7 @@ function linkedInboundResults(values, windowMinutes = 30) {
       const end = dateTime(cell(row, c['Data de término']));
       if (!id || !ani.startsWith('tel:') || !phone || end === null) continue;
       if (!originsByPhone.has(phone)) originsByPhone.set(phone, []);
-      originsByPhone.get(phone).push({ id, end, operators: operatorSet(cell(row, c['Usuários'])) });
+      originsByPhone.get(phone).push({ id, end, day: dayKey(cell(row, c.Data)), operators: operatorSet(cell(row, c['Usuários'])) });
       continue;
     }
     if (!['saida', 'entrada/saida'].includes(direction)) continue;
@@ -70,22 +70,34 @@ function linkedInboundResults(values, windowMinutes = 30) {
     if (!sip.startsWith('sip:') || !dnis.startsWith('tel:') || !customer || start === null) continue;
     const pair = `${dayKey(cell(row, c.Data))}\u0000${sip}\u0000${customer}`;
     if (!returnsByPair.has(pair)) returnsByPair.set(pair, []);
-    returnsByPair.get(pair).push({ start, customer, operators: operatorSet(cell(row, c['Usuários'])), success: hasConversation(cell(row, c['Total de conversas'])) });
+    returnsByPair.get(pair).push({ start, day: dayKey(cell(row, c.Data)), customer, operators: operatorSet(cell(row, c['Usuários'])), success: hasConversation(cell(row, c['Total de conversas'])) });
   }
   for (const origins of originsByPhone.values()) origins.sort((a, b) => b.end - a.end);
   for (const attempts of returnsByPair.values()) attempts.sort((a, b) => a.start - b.start);
   const linked = new Map(), windowMs = windowMinutes * 60 * 1000;
   for (const attempts of returnsByPair.values()) {
+    let matchedOrigin = null;
     for (const attempt of attempts) {
       const origin = (originsByPhone.get(attempt.customer) || []).find(candidate => {
         const delay = attempt.start - candidate.end;
         return delay >= 0 && delay <= windowMs && sharesOperator(attempt.operators, candidate.operators);
       });
       if (origin) {
-        linked.set(origin.id, Boolean(linked.get(origin.id)) || attempts.some(item => item.success));
+        matchedOrigin = origin;
         break;
       }
     }
+    // Contingência para retornos reais que ficaram sem vínculo por atraso ou
+    // divergência do operador: mesmo telefone, mesmo dia e origem anterior.
+    if (!matchedOrigin) {
+      for (const attempt of attempts) {
+        matchedOrigin = (originsByPhone.get(attempt.customer) || []).find(candidate =>
+          candidate.day === attempt.day && attempt.start >= candidate.end
+        );
+        if (matchedOrigin) break;
+      }
+    }
+    if (matchedOrigin) linked.set(matchedOrigin.id, Boolean(linked.get(matchedOrigin.id)) || attempts.some(item => item.success));
   }
   return linked;
 }
@@ -164,10 +176,14 @@ export function callbackMetrics(interactionsValues = [], callbacksValues = [], f
   const { performed, success, failed } = RESTRICT_RESULTS_TO_ELIGIBLE ? linkedCounts : callbackResults(interactionsValues);
   const rate = (value, total) => total ? value / total : null;
   const unique = inbound.size;
-  const finished = Math.max(unique - eligible.size, 0);
+  // Como "realizado" está temporariamente definido como toda combinação SIP +
+  // DNIS discada, uma saída sem origem identificável também evidencia um caso
+  // elegível. A proteção reconcilia apenas a diferença agregada do dia.
+  const eligibleCount = Math.max(eligible.size, performed);
+  const finished = Math.max(unique - eligibleCount, 0);
   const potential = finished + success;
   const registered = registeredOverride === undefined ? (focoByDate ? [...focoByDate.values()].reduce((sum, count) => sum + count, 0) : null) : registeredOverride;
-  return { received: receivedOverride === undefined ? null : receivedOverride, answered: null, unique, finished, eligible: eligible.size, performed, success, failed, pending: Math.max(eligible.size - performed, 0), performedRate: rate(performed, eligible.size), successRate: rate(success, performed), failedRate: rate(failed, performed), potential, registered, registeredRate: registered === null ? null : rate(registered, potential), mixed: mixed.size };
+  return { received: receivedOverride === undefined ? null : receivedOverride, answered: null, unique, finished, eligible: eligibleCount, performed, success, failed, pending: Math.max(eligibleCount - performed, 0), performedRate: rate(performed, eligibleCount), successRate: rate(success, performed), failedRate: rate(failed, performed), potential, registered, registeredRate: registered === null ? null : rate(registered, potential), mixed: mixed.size };
 }
 
 function dayKey(value) {

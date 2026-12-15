@@ -111,3 +111,32 @@ test('várias tentativas do mesmo elegível contam um realizado e preservam o su
   assert.equal(report.metrics.failed, 0);
   assert.equal(report.metrics.performedRate, 1);
 });
+
+test('reconcilia como elegíveis os callbacks sem vínculo rigoroso', () => {
+  const values = [interactions[0],
+    ['late', 'voz', 'Entrada', 'Ana', '', '05/09/2026 08:00', '05/09/2026 08:05', '', 'Microtema comum', 'tel:901', 'tel:100'],
+    ['other-operator', 'voz', 'Entrada', 'Bia', '', '05/09/2026 09:00', '05/09/2026 09:05', '', 'Microtema comum', 'tel:902', 'tel:100'],
+    ['no-match', 'voz', 'Entrada', 'Caio', '', '05/09/2026 10:00', '05/09/2026 10:05', '', 'Microtema comum', 'tel:903', 'tel:100'],
+    ['r1', 'voz', 'Saída', 'Ana', '1', '05/09/2026 09:00', '05/09/2026 09:01', '', '', 'sip:ana', 'tel:901'],
+    ['r2', 'voz', 'Saída', 'Outra pessoa', '1', '05/09/2026 09:20', '05/09/2026 09:21', '', '', 'sip:outra', 'tel:902'],
+    ['r3', 'voz', 'Saída', 'Caio', '1', '05/09/2026 10:20', '05/09/2026 10:21', '', '', 'sip:caio', 'tel:999'],
+  ];
+  const report = callbackReport(values, [callbacks[0]]);
+  assert.equal(report.metrics.eligible, 3);
+  assert.equal(report.metrics.performed, 3);
+  assert.equal(report.metrics.finished, 0);
+});
+
+test('retorno de outro dia é reconciliado no dia da saída sem mover a origem', () => {
+  const values = [interactions[0],
+    ['origin', 'voz', 'Entrada', 'Ana', '', '05/09/2026 23:00', '05/09/2026 23:05', '', 'Microtema comum', 'tel:904', 'tel:100'],
+    ['return', 'voz', 'Saída', 'Outra pessoa', '1', '06/09/2026 00:20', '06/09/2026 00:21', '', '', 'sip:outra', 'tel:904'],
+  ];
+  const report = callbackReport(values, [callbacks[0]]);
+  assert.deepEqual(report.rows.map(row => ({ date: row.date, eligible: row.eligible, performed: row.performed })), [
+    { date: '2026-09-05', eligible: 0, performed: 0 },
+    { date: '2026-09-06', eligible: 1, performed: 1 },
+  ]);
+  assert.equal(report.metrics.eligible, 1);
+  assert.equal(report.metrics.performed, 1);
+});
