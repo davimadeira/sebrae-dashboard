@@ -60,7 +60,7 @@ test('não conta o mesmo ID em dois dias diferentes', () => {
   assert.throws(() => callbackReport([...interactions, ['a', 'voz', 'Entrada', 'Ana', '00:01:00', '02/09/26', '02/09/26', '', '', 'tel:+55', 'tel:100']], callbacks), /datas diferentes/);
 });
 
-test('mantém elegíveis pela tabulação e conta todos os callbacks realizados', () => {
+test('inclui como elegível a entrada com callback mesmo com tabulação incorreta', () => {
   const values = [interactions[0],
     ['e1', 'voz', 'Entrada', 'Ana', '', '01/09/2026 10:00', '01/09/2026 10:05', '', 'Microtema comum', 'tel:900', 'tel:100'],
     ['e2', 'voz', 'Entrada', 'Bia', '', '02/09/2026 10:00', '02/09/2026 10:05', '', 'Ligação muda', 'tel:900', 'tel:200'],
@@ -74,13 +74,13 @@ test('mantém elegíveis pela tabulação e conta todos os callbacks realizados'
   ];
   const report = callbackReport(values, results);
   assert.deepEqual(report.rows.map(row => row.performed), [1, 1]);
-  assert.deepEqual(report.rows.map(row => row.eligible), [0, 1]);
+  assert.deepEqual(report.rows.map(row => row.eligible), [1, 1]);
   assert.equal(report.metrics.performed, 2);
-  assert.equal(report.metrics.eligible, 1);
+  assert.equal(report.metrics.eligible, 2);
   assert.equal(report.metrics.success, 1);
   assert.equal(report.metrics.failed, 1);
   assert.equal(report.metrics.pending, 0);
-  assert.equal(report.metrics.performedRate, 2);
+  assert.equal(report.metrics.performedRate, 1);
   assert.deepEqual(summarizeCallbackRows(report.rows), report.metrics);
 });
 

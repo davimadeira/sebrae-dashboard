@@ -48,7 +48,7 @@ function sharesOperator(left, right) {
   return false;
 }
 
-function linkedEligibleResults(values, windowMinutes = 30) {
+function linkedInboundResults(values, windowMinutes = 30) {
   const c = columns(values, ['ID de conversa', 'Tipo de mídia', 'Direção', 'Usuários', 'Total de conversas', 'Data', 'Data de término', 'Finalização', 'ANI', 'DNIS']);
   const originsByPhone = new Map(), returnsByPair = new Map();
   for (const row of values.slice(1)) {
@@ -59,7 +59,7 @@ function linkedEligibleResults(values, windowMinutes = 30) {
       const ani = normalize(cell(row, c.ANI));
       const phone = customerKey(ani);
       const end = dateTime(cell(row, c['Data de término']));
-      if (!id || !ani.startsWith('tel:') || !phone || end === null || !isEligibleFinalization(cell(row, c.Finalização))) continue;
+      if (!id || !ani.startsWith('tel:') || !phone || end === null) continue;
       if (!originsByPhone.has(phone)) originsByPhone.set(phone, []);
       originsByPhone.get(phone).push({ id, end, operators: operatorSet(cell(row, c['Usuários'])) });
       continue;
@@ -152,6 +152,9 @@ export function callbackMetrics(interactionsValues = [], callbacksValues = [], f
     if (isEligibleFinalization(cell(row, i.Finalização))) eligible.add(id);
   }
   const linked = linkedResults || new Map();
+  // Uma entrada com retorno vinculado também é elegível quando o operador
+  // usou uma tabulação diferente das quatro tabulações previstas.
+  for (const id of linked.keys()) if (inbound.has(id)) eligible.add(id);
   const performedIds = [...eligible].filter(id => linked.has(id));
   const linkedCounts = {
     performed: performedIds.length,
@@ -190,7 +193,7 @@ function summarizeMetrics(rows, received, registered) {
 export function callbackReport(interactions, callbacks = [], foco = [], receivedByDate = new Map()) {
   const i = columns(interactions, ['Data', 'ID de conversa']);
   const buckets = new Map(), seen = new Map(), focoByDate = focoTelephoneByDate(foco);
-  const linkedResults = RESTRICT_RESULTS_TO_ELIGIBLE ? linkedEligibleResults(interactions) : new Map();
+  const linkedResults = linkedInboundResults(interactions);
   for (const row of interactions.slice(1)) {
     const id = normalize(cell(row, i['ID de conversa'])); if (!id) continue;
     const date = dayKey(cell(row, i.Data));

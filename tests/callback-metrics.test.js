@@ -6,7 +6,7 @@ const headers = ['Direção', 'Total de conversas', 'ID de conversa', 'Usuários
 const callbackHeaders = ['ID da chamada original', 'Status do callback', 'Quantidade de tentativas', 'Tentativas com conversa', 'IDs dos retornos'];
 const noCallbacks = [callbackHeaders];
 
-test('usa a tabulação para elegíveis e conta todas as saídas SIP + DNIS', () => {
+test('soma às tabulações as entradas com callback vinculado', () => {
   const metrics = callbackMetrics([headers,
     ['Entrada', '00:00:00', 'e1', '', 'voz', 'Queda de ligação', 'tel:+55', 'tel:100'],
     ['Entrada', '00:00:00', 'e2', '', 'voz', 'ERRO SISTÊMICO', 'tel:+55', 'tel:101'],
@@ -20,14 +20,14 @@ test('usa a tabulação para elegíveis e conta todas as saídas SIP + DNIS', ()
     ['e2', 'Insucesso', '1', '0', 's2'],
     ['n1', 'Sucesso', '1', '1', 's3'],
   ], [], undefined, undefined, new Map([['e1', true], ['e2', false], ['n1', true]]));
-  assert.equal(metrics.eligible, 2);
+  assert.equal(metrics.eligible, 3);
   assert.equal(metrics.performed, 3);
   assert.equal(metrics.success, 1);
   assert.equal(metrics.failed, 2);
   assert.equal(metrics.pending, 0);
   assert.equal(metrics.unique, 3);
-  assert.equal(metrics.finished, 1); // atendidas únicas menos elegíveis
-  assert.equal(metrics.potential, 2); // finalizadas mais callbacks com sucesso
+  assert.equal(metrics.finished, 0); // atendidas únicas menos elegíveis
+  assert.equal(metrics.potential, 1); // finalizadas mais callbacks com sucesso
   assert.equal(metrics.received, null); // recebidas vêm dos arquivos diários do Drive
   assert.equal(metrics.successRate, 1 / 3);
 });
